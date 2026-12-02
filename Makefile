@@ -27,7 +27,7 @@ $(BIN)/make_test_data: tools/make_test_data.cpp | $(BIN)
 testdata: $(BIN)/make_test_data
 	./$(BIN)/make_test_data
 
-# end-to-end test on the synthetic file
+# end-to-end test on the synthetic files (timing + spectroscopy-timing)
 test: all testdata
 	./$(BIN)/fersreader --input data/sample_timing.frd --no-gnuplot
 	@awk 'NR>1{for(i=1;i<=NF;i++)s+=$$i}END{print s+0}' data/hitmap_panel.dat > /tmp/panel_total.txt; \
@@ -39,6 +39,23 @@ test: all testdata
 	  awk -v n=$$n 'BEGIN{exit !(n==17)}' || { echo "FAIL: panel dat size"; exit 1; }
 	@test -f data/plot/hitmap_panel.plt || { echo "FAIL: no hitmap_panel.plt"; exit 1; }
 	@test -f data/plot/hitmap.plt || { echo "FAIL: no hitmap.plt"; exit 1; }
+	@echo "--- spectroscopy-timing mode ---"
+	./$(BIN)/fersreader --input data/sample_spectro_timing.frd --no-gnuplot > /tmp/tspect.log
+	@grep -q "dqf 0x03 (spectroscopy-timing" /tmp/tspect.log || { echo "FAIL: no dqf 0x03 events"; exit 1; }
+	@grep -q "dqf 0x13 (spectroscopy-timing" /tmp/tspect.log || { echo "FAIL: no dqf 0x13 events"; exit 1; }
+	@awk 'NR>1{for(i=1;i<=NF;i++)s+=$$i}END{print s+0}' data/hitmap_panel.dat > /tmp/panel_total2.txt; \
+	  t=$$(cat /tmp/panel_total2.txt); \
+	  echo "spectro-timing panel hit map total = $$t (expect > 0)"; \
+	  awk -v t=$$t 'BEGIN{exit !(t>0)}' || { echo "FAIL: spectro-timing panel empty"; exit 1; }
+	@echo "--- wrong --mode diagnostic ---"
+	./$(BIN)/fersreader --input data/sample_spectro_timing.frd --mode timing --no-gnuplot > /tmp/wrongmode.log
+	@grep -q "skipped by --mode timing" /tmp/wrongmode.log || { echo "FAIL: no skipped-by-mode note"; exit 1; }
+	@grep -q "no data event decoded" /tmp/wrongmode.log || { echo "FAIL: no empty-decode warning"; exit 1; }
+	@echo "--- --dump ---"
+	./$(BIN)/fersreader --input data/sample_timing.frd --no-gnuplot --dump 1 > /tmp/dump.log
+	@grep -q "dqf=0x2F (service)" /tmp/dump.log || { echo "FAIL: --dump output"; exit 1; }
+	./$(BIN)/fersreader --input data/sample_timing.frd --no-gnuplot --dump 2 > /tmp/dump2.log
+	@grep -q "dqf=0x02 (timing (ToA+ToT))" /tmp/dump2.log || { echo "FAIL: --dump timing event"; exit 1; }
 	@echo "ALL TESTS PASSED"
 
 clean:

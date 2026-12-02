@@ -1,12 +1,36 @@
 #include "analyzer.h"
 #include "event_decoder.h"
+#include "fers_format.h"
 #include "gnuplot_out.h"
 #include "panel_map.h"
+#include <cinttypes>
 #include <cstdio>
 #include <sys/stat.h>
 
 static void makeDir(const std::string& path) {
     mkdir(path.c_str(), 0755);  // ignore EEXIST
+}
+
+static const char* dqfName(uint8_t d) {
+    if (d == DTQ_SERVICE) return "service";
+    if (d == DTQ_TEST)    return "test";
+    switch (d & 0x0F) {
+        case DTQ_SPECT:   return "spectroscopy (ADC only)";
+        case DTQ_TIMING:  return "timing (ToA+ToT)";
+        case DTQ_TSPECT: return "spectroscopy-timing (ADC+ToA+ToT)";
+        case DTQ_COUNT:   return "counting";
+        case DTQ_WAVE:    return "waveform";
+        case DTQ_START:   return "start";
+        default:          return "unknown";
+    }
+}
+
+static void dumpEvent(const RawEvent& ev) {
+    printf("event link=%d node=%d dqf=0x%02X (%s) size=%u trgid=%" PRIu64 " tstamp=%" PRIu64 "\n",
+           ev.link, ev.node, ev.dqf, dqfName(ev.dqf), ev.evsize,
+           ev.trgid, ev.tstamp);
+    for (size_t i = 0; i < ev.payload.size(); i++)
+        printf("  [%3zu] 0x%08X\n", i, ev.payload[i]);
 }
 
 bool runAnalysis(const Options& opt, AnalysisResult& res) {
@@ -16,9 +40,14 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
     res.links = HitMap(opt.nlinks, opt.nch);
 
     RawFileReader reader;
+    int dumped = 0;
     bool ok = reader.readFiles(opt.inputs, [&](const RawEvent& ev) {
+        if (dumped < opt.dump) { dumpEvent(ev); dumped++; }
         DecodedEvent dec;
-        if (!decodeEvent(ev, opt.mode, dec)) return;  // service/start/... skipped
+        if (!decodeEvent(ev, opt.mode, dec)) {
+            if (isDataDqf(ev.dqf)) res.skippedByMode++;  // data event filtered by --mode
+            return;  // service/start/counting/wave/test skipped
+        }
         if (dec.hits.empty()) return;
         res.dataEvents++;
         for (const Hit& h : dec.hits) {
@@ -60,11 +89,11 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
         printf("rendered %d plot(s) with gnuplot in %s\n", rendered, opt.plotdir.c_str());
     }
 
-    printStats(res);
+    printStats(res, opt.mode);
     return true;
 }
 
-void printStats(const AnalysisResult& res) {
+void printStats(const AnalysisResult& res, AcqMode mode) {
     printf("\n==== FersReader statistics ====\n");
     printf("files read        : %llu\n", (unsigned long long)res.stats.files);
     printf("blocks            : %llu\n", (unsigned long long)res.stats.blocks);
@@ -77,4 +106,15 @@ void printStats(const AnalysisResult& res) {
         uint64_t n = res.stats.per_link.count(l) ? res.stats.per_link.at(l) : 0;
         printf("  link %d (A5202 #%d): %llu events\n", l, l, (unsigned long long)n);
     }
+    printf("events per data qualifier (acquisition mode in the file):\n");
+    for (auto& kv : res.stats.per_dqf)
+        printf("  dqf 0x%02X (%s): %llu events\n", kv.first, dqfName((uint8_t)kv.first),
+               (unsigned long long)kv.second);
+    if (res.skippedByMode > 0)
+        printf("note: %llu data events were skipped by --mode %s "
+               "(see the dqf list above; use --mode auto to decode every data event)\n",
+               (unsigned long long)res.skippedByMode, acqModeName(mode));
+    if (res.stats.events > 0 && res.dataEvents == 0)
+        printf("warning: no data event decoded; check the dqf list above and the payload "
+               "layout with --dump 5\n");
 }

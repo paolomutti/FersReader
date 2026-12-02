@@ -13,10 +13,11 @@ struct AnalysisResult {
     HitMap panel;   // 16x16 panel hit map (2x2 matrices of 8x8 SiPM)
     uint64_t dataEvents = 0;   // events that carried at least one hit
     uint64_t hits       = 0;   // total decoded hits
+    uint64_t skippedByMode = 0;  // data events filtered out by --mode
 };
 
 // Run the full analysis described by opt. Returns false on fatal error.
 bool runAnalysis(const Options& opt, AnalysisResult& res);
 
 // Print the terminal statistics: total events and events per A5202 (link).
-void printStats(const AnalysisResult& res);
+void printStats(const AnalysisResult& res, AcqMode mode);

@@ -23,6 +23,7 @@ void printUsage(const char* prog) {
         "  --out DIR           output directory for .dat files (default data)\n"
         "  --plot-dir DIR      directory for .plt/.png plots (default data/plot)\n"
         "  --no-gnuplot        write the .plt scripts but do not run gnuplot\n"
+        "  --dump N            hex-dump the first N raw events (debug the payload layout)\n"
         "  --help              this help\n",
         prog, prog);
 }
@@ -75,6 +76,10 @@ bool parseOptions(int argc, char** argv, Options& o) {
             o.plotdir = v;
         } else if (a == "--no-gnuplot") {
             o.noGnuplot = true;
+        } else if (a == "--dump") {
+            const char* v = next("--dump");
+            if (!v) return false;
+            o.dump = atoi(v);
         } else {
             fprintf(stderr, "error: unknown option '%s'\n", a.c_str());
             printUsage(argv[0]);

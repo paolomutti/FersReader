@@ -13,6 +13,7 @@ struct Options {
     std::string outdir  = "data";           // .dat outputs
     std::string plotdir = "data/plot";      // .plt scripts and .png plots
     bool   noGnuplot = false;               // do not run gnuplot, only write scripts
+    int    dump = 0;                        // hex-dump the first N raw events
 };
 
 // Parse argv. Returns false on error (message printed).

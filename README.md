@@ -42,12 +42,19 @@ make test       # end-to-end test on the synthetic file
 ```
 
 Options (see `--help`): `--input FILE` (repeatable), `--input-dir DIR`,
-`--ext .frd`, `--mode auto|timing|spectroscopy-timing`, `--nlinks N`,
-`--nch N`, `--out DIR`, `--plot-dir DIR`, `--no-gnuplot`.
+`--ext .frd`, `--mode auto|timing|spectroscopy-timing` (default `auto` decodes
+every data event), `--nlinks N`, `--nch N`, `--out DIR`, `--plot-dir DIR`,
+`--no-gnuplot`, `--dump N` (hex-dump the first N raw events).
+
+The terminal output also lists the **events per data qualifier (DQF)** — i.e.
+the acquisition mode actually present in the file — and warns when data
+events were skipped by `--mode` or when no data event could be decoded
+(use `--dump 5` to inspect the raw payload words in that case).
 
 ## Outputs
 
-- terminal: total events, events per A5202 (link), total hits, crc errors
+- terminal: total events, events per A5202 (link), events per DQF, total hits,
+  crc errors
 - `data/hitmap.dat` / `data/hitmap_xyz.dat` — per-board hit map (gnuplot `matrix`)
 - `data/hitmap_panel.dat` / `data/hitmap_panel_xyz.dat` — **16x16 panel hit map**
 - `data/plot/hitmap.plt`, `data/plot/hitmap_panel.plt` — gnuplot scripts

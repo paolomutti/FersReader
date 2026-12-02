@@ -112,5 +112,63 @@ int main() {
         }
     }
     writeFile("data/sample_timing.frd", out);
+
+    // spectroscopy+timing mode file: 4 links x 4 blocks x 2 events, dqf 0x03
+    // (16-bit energy halves) and 0x13 (one word with both gains), plus the
+    // trailing ToA+ToT list; hot pixels (link0,ch5) and (link1,ch3)
+    {
+        std::vector<uint32_t> out;
+        uint64_t trg = 5000, ts = 900000;
+        auto ampOf = [&](int link, int ch) {
+            if (link == 0 && ch == 5) return 3000 + uni(-10, 10);
+            if (link == 1 && ch == 3) return 6000 + uni(-10, 10);
+            return uni(100, 12000);
+        };
+        for (int link = 0; link < 4; link++) {
+            for (int blk = 0; blk < 4; blk++) {
+                std::vector<Ev> evs;
+                for (int e = 0; e < 2; e++) {
+                    Ev ev;
+                    ev.dqf = (e % 2 == 0) ? 0x03 : 0x13;  // DTQ_TSPECT
+                    ev.node = 0;
+                    ev.trgid = trg++; ev.tstamp = ts; ev.pktid = trg;
+                    ts += 211;
+                    std::vector<int> chans;
+                    int nh = uni(1, 3);
+                    for (int h = 0; h < nh; h++) chans.push_back(uni(0, 63));
+                    if (uni(0, 1) == 0) chans.push_back(link == 0 ? 5 : 3);
+                    std::sort(chans.begin(), chans.end());
+                    chans.erase(std::unique(chans.begin(), chans.end()), chans.end());
+                    uint64_t chmask = 0;
+                    for (int ch : chans) chmask |= (1ull << ch);
+                    std::vector<uint32_t> pl;
+                    pl.push_back((uint32_t)(chmask >> 32));          // high word first
+                    pl.push_back((uint32_t)(chmask & 0xFFFFFFFFu));  // low word
+                    if (ev.dqf & 0x10) {  // both gains, one word per channel
+                        for (int ch : chans) {
+                            uint32_t hg = ampOf(link, ch);
+                            uint32_t lg = hg / 10;
+                            pl.push_back(((lg & 0x3FFF) << 16) | (hg & 0x3FFF));
+                        }
+                    } else {  // 16-bit halves: low half of word, then high half
+                        std::vector<uint32_t> ens;
+                        for (int ch : chans) ens.push_back(ampOf(link, ch) & 0x3FFF);
+                        for (size_t i = 0; i < ens.size(); i += 2) {
+                            uint32_t w = ens[i];
+                            if (i + 1 < ens.size()) w |= (ens[i + 1] << 16);
+                            pl.push_back(w);
+                        }
+                    }
+                    pl.push_back(trefWord(rng));  // TSPECT trailing timing list
+                    for (int ch : chans)
+                        pl.push_back(hitWord(ch, uni(20, 250), uni(20, 500)));
+                    ev.payload = pl;
+                    evs.push_back(ev);
+                }
+                appendBlock(out, link, evs, blk == 2);
+            }
+        }
+        writeFile("data/sample_spectro_timing.frd", out);
+    }
     return 0;
 }
