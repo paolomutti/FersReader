@@ -104,7 +104,8 @@ void printStats(const AnalysisResult& res, AcqMode mode) {
     printf("events per A5202 (optical link):\n");
     for (int l = 0; l < res.links.nlinks(); l++) {
         uint64_t n = res.stats.per_link.count(l) ? res.stats.per_link.at(l) : 0;
-        printf("  link %d (A5202 #%d): %llu events\n", l, l, (unsigned long long)n);
+        printf("  link %d (A5202 #%d): %llu events, %llu hits\n", l, l,
+               (unsigned long long)n, (unsigned long long)res.links.rowTotal(l));
     }
     printf("events per data qualifier (acquisition mode in the file):\n");
     for (auto& kv : res.stats.per_dqf)

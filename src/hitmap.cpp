@@ -16,6 +16,13 @@ uint64_t HitMap::get(int link, int ch) const {
     return m_[(size_t)link * nch_ + ch];
 }
 
+uint64_t HitMap::rowTotal(int link) const {
+    if (link < 0 || link >= nlinks_) return 0;
+    uint64_t s = 0;
+    for (int c = 0; c < nch_; c++) s += m_[(size_t)link * nch_ + c];
+    return s;
+}
+
 uint64_t HitMap::maxCount() const {
     uint64_t mx = 0;
     for (auto v : m_) if (v > mx) mx = v;

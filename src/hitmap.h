@@ -11,6 +11,7 @@ public:
 
     void add(int link, int ch, uint64_t w = 1);
     uint64_t get(int link, int ch) const;
+    uint64_t rowTotal(int link) const;  // sum over channels of one link
     int nlinks() const { return nlinks_; }
     int nch() const { return nch_; }
     uint64_t total() const { return total_; }
