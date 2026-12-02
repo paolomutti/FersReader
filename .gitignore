@@ -1,0 +1,10 @@
+# build artifacts
+bin/
+obj/
+
+# generated data outputs (keep data/README.md)
+data/*.frd
+data/*.dat
+data/*.txt
+data/plot/*.plt
+data/plot/*.png

@@ -1,0 +1,89 @@
+# FersReader
+
+C++17 reader for raw `.frd` files saved by a **CAEN DT5215** concentrator in
+raw mode, reading out **FERS A5202** boards (one board per optical link, 4
+boards = one 2x2 SiPM panel). The raw-format reader is extracted from
+[paolomutti/ReadFersRaw](https://github.com/paolomutti/ReadFersRaw)
+(`src/fers_format.h`, `src/raw_reader.*`, `src/event_decoder.*`,
+`src/hitmap.*`, `src/panel_map.*`, `src/palette.*`). No FERSlib dependency —
+only the on-disk byte layout.
+
+For every input file the program:
+
+- decodes every event and accumulates **every hit** on a **16x16 panel hit
+  map** (2x2 arrangement of the four 8x8 SiPM matrices, link `i` = matrix `i`,
+  Hamamatsu channel-to-pixel map) plus a per-board `link x channel` hit map;
+- writes gnuplot-readable data (`data/hitmap_panel.dat`,
+  `data/hitmap_panel_xyz.dat`, `data/hitmap.dat`, ...) and gnuplot scripts
+  (`data/plot/*.plt`), and **renders the plots with gnuplot** (pngcairo) when
+  gnuplot is installed;
+- prints to the terminal the **total number of events** and the **events per
+  A5202** (per optical link).
+
+## Build
+
+```sh
+make            # builds bin/fersreader (objects in obj/)
+make testdata   # writes a synthetic data/sample_timing.frd
+make test       # end-to-end test on the synthetic file
+```
+
+## Usage
+
+```sh
+# one or more raw files
+./bin/fersreader --input data/run1.frd --input data/run2.frd
+
+# every .frd file in a directory
+./bin/fersreader --input-dir data --ext .frd
+
+# options
+./bin/fersreader --input run.frd --mode timing --out data --plot-dir data/plot --no-gnuplot
+```
+
+Options (see `--help`): `--input FILE` (repeatable), `--input-dir DIR`,
+`--ext .frd`, `--mode auto|timing|spectroscopy-timing`, `--nlinks N`,
+`--nch N`, `--out DIR`, `--plot-dir DIR`, `--no-gnuplot`.
+
+## Outputs
+
+- terminal: total events, events per A5202 (link), total hits, crc errors
+- `data/hitmap.dat` / `data/hitmap_xyz.dat` — per-board hit map (gnuplot `matrix`)
+- `data/hitmap_panel.dat` / `data/hitmap_panel_xyz.dat` — **16x16 panel hit map**
+- `data/plot/hitmap.plt`, `data/plot/hitmap_panel.plt` — gnuplot scripts
+- `data/plot/hitmap.png`, `data/plot/hitmap_panel.png` — rendered by gnuplot
+  (pngcairo, inferno-like palette); if gnuplot is not installed only the
+  `.plt`/`.dat` files are written and can be rendered later with
+  `gnuplot data/plot/hitmap_panel.plt`
+
+## Raw format
+
+A raw file is the verbatim DT5215 data stream, little-endian 32-bit words, as
+a sequence of blocks (one per optical link):
+
+```
+word0 = 0xFFFFFFFF, word1 = 0xFFFFFFFF, word2 = (nrows<<8) | link
+table : nrows rows x 8 words (event descriptor: size, pointer into the data
+        area, 56-bit timestamp, 56-bit trigger id, 56-bit packet id, node,
+        data qualifier, crc flag)
+data  : event payloads back-to-back (filler words may sit between events)
+```
+
+Event payloads are decoded by their data qualifier (DTQ): `0x02` timing
+(ToA+ToT per hit), `0x03`/`0x13` spectroscopy-timing (ADC + ToA + ToT),
+`0x01` spectroscopy; service/start/counting/waveform/test events are skipped.
+See `src/fers_format.h` for the full bit layout.
+
+## Layout
+
+```
+Makefile
+src/            reader + analysis sources (fers_format, raw_reader,
+                event_decoder, hitmap, panel_map, palette, gnuplot_out,
+                analyzer, options, main)
+tools/          make_test_data.cpp (synthetic .frd generator)
+data/           raw input files (.frd) + generated .dat outputs
+data/plot/      gnuplot .plt scripts and .png plots
+obj/            object files
+bin/            executables (fersreader, make_test_data)
+```
