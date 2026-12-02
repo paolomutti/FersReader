@@ -47,6 +47,11 @@ test: all testdata
 	  t=$$(cat /tmp/panel_total2.txt); \
 	  echo "spectro-timing panel hit map total = $$t (expect > 0)"; \
 	  awk -v t=$$t 'BEGIN{exit !(t>0)}' || { echo "FAIL: spectro-timing panel empty"; exit 1; }
+	@awk 'NR>1{for(i=1;i<=NF;i++)s+=$$i}END{print s+0}' data/hitmap_panel_energy.dat > /tmp/panel_en.txt; \
+	  e=$$(cat /tmp/panel_en.txt); \
+	  echo "spectro-timing panel charge map total = $$e (expect > 0)"; \
+	  awk -v e=$$e 'BEGIN{exit !(e>0)}' || { echo "FAIL: spectro-timing charge map empty"; exit 1; }
+	@test -f data/plot/hitmap_panel_energy.plt || { echo "FAIL: no hitmap_panel_energy.plt"; exit 1; }
 	@echo "--- wrong --mode diagnostic ---"
 	./$(BIN)/fersreader --input data/sample_spectro_timing.frd --mode timing --no-gnuplot > /tmp/wrongmode.log
 	@grep -q "skipped by --mode timing" /tmp/wrongmode.log || { echo "FAIL: no skipped-by-mode note"; exit 1; }

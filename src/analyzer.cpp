@@ -38,6 +38,7 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
     makeDir(opt.plotdir);
 
     res.links = HitMap(opt.nlinks, opt.nch);
+    res.linksEn = HitMap(opt.nlinks, opt.nch);
 
     RawFileReader reader;
     int dumped = 0;
@@ -52,6 +53,7 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
         res.dataEvents++;
         for (const Hit& h : dec.hits) {
             res.links.add(h.link, h.ch, 1);
+            res.linksEn.add(h.link, h.ch, h.energy_hg);
             res.hits++;
         }
     }, &res.stats);
@@ -60,6 +62,7 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
     // 2x2 panel hit map: 4 A5202 boards (links 0..3) -> 16x16 pixels
     std::string err;
     res.panel = buildPanelMap(res.links, HAMAMATSU_PANEL_MAP, err);
+    res.panelEn = buildPanelMap(res.linksEn, HAMAMATSU_PANEL_MAP, err);
     if (!res.panel.nlinks()) {
         fprintf(stderr, "warning: panel hit map not built: %s\n", err.c_str());
     }
@@ -70,12 +73,23 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
                      "Hit map per A5202 (link x channel)", "hitmap.png")) {
         plts.push_back(opt.plotdir + "/hitmap.plt");
     }
+    if (gp::writeMap(opt.outdir, opt.plotdir, "hitmap_energy", res.linksEn,
+                     "Charge map per A5202 (link x channel, HG ADC counts)", "hitmap_energy.png",
+                     "channel", "link (optical link / board)", "# link channel energy")) {
+        plts.push_back(opt.plotdir + "/hitmap_energy.plt");
+    }
     if (res.panel.nlinks() == PANEL_DIM) {
         if (gp::writeMap(opt.outdir, opt.plotdir, "hitmap_panel", res.panel,
                          "Panel hit map (16x16 SiPM pixels)", "hitmap_panel.png",
                          "panel x (pixel)", "panel y (pixel)",
                          "# panel_y panel_x hits", true)) {
             plts.push_back(opt.plotdir + "/hitmap_panel.plt");
+        }
+        if (gp::writeMap(opt.outdir, opt.plotdir, "hitmap_panel_energy", res.panelEn,
+                         "Panel charge map (16x16, HG ADC counts)", "hitmap_panel_energy.png",
+                         "panel x (pixel)", "panel y (pixel)",
+                         "# panel_y panel_x energy", true)) {
+            plts.push_back(opt.plotdir + "/hitmap_panel_energy.plt");
         }
     }
 

@@ -96,7 +96,8 @@ static void decodeSpect(const RawEvent& ev, DecodedEvent& out) {
         }
     }
 
-    if (ev.dqf & DTQ_TIMING) {  // TSPECT: trailing timing list
+    bool hasTimingList = (ev.dqf & DTQ_TIMING) != 0;  // TSPECT: trailing timing list
+    if (hasTimingList) {
         for (; p < ev.payload.size(); p++) {
             uint32_t w = ev.payload[p];
             if (w & TREF_FLAG) continue;  // Tref word
@@ -108,8 +109,13 @@ static void decodeSpect(const RawEvent& ev, DecodedEvent& out) {
         }
     }
 
+    // With zero suppression off, spectroscopy(-timing) events carry a chmask
+    // with ALL 64 channels set and one small energy per channel; the actual
+    // fired channels are those in the trailing timing list (has_t). Counting
+    // every chmask bit would flood the hit map uniformly. For pure
+    // spectroscopy (no timing list) fall back to the chmask bits.
     for (int ch = 0; ch < A5202_NCH; ch++) {
-        if (!chd[ch].has_en && !chd[ch].has_t) continue;
+        if (hasTimingList ? !chd[ch].has_t : (!chd[ch].has_en && !chd[ch].has_t)) continue;
         Hit h;
         h.link = ev.link;
         h.node = ev.node;

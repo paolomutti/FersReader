@@ -57,11 +57,19 @@ events were skipped by `--mode` or when no data event could be decoded
   crc errors
 - `data/hitmap.dat` / `data/hitmap_xyz.dat` — per-board hit map (gnuplot `matrix`)
 - `data/hitmap_panel.dat` / `data/hitmap_panel_xyz.dat` — **16x16 panel hit map**
-- `data/plot/hitmap.plt`, `data/plot/hitmap_panel.plt` — gnuplot scripts
-- `data/plot/hitmap.png`, `data/plot/hitmap_panel.png` — rendered by gnuplot
-  (pngcairo, inferno-like palette); if gnuplot is not installed only the
-  `.plt`/`.dat` files are written and can be rendered later with
-  `gnuplot data/plot/hitmap_panel.plt`
+- `data/hitmap_energy.dat`, `data/hitmap_panel_energy.dat` — charge maps
+  (each pixel accumulates the HG ADC energy of its hits)
+- `data/plot/hitmap.plt`, `data/plot/hitmap_panel.plt`,
+  `data/plot/hitmap_energy.plt`, `data/plot/hitmap_panel_energy.plt` — gnuplot scripts
+- `data/plot/*.png` — rendered by gnuplot (pngcairo, inferno-like palette); if
+  gnuplot is not installed only the `.plt`/`.dat` files are written and can be
+  rendered later with `gnuplot data/plot/hitmap_panel.plt`
+
+Note on spectroscopy(-timing) files: with zero suppression off the channel
+mask is all-ones in every event (one small energy per channel), so the hit
+map counts only the channels in the trailing timing list (the real fired
+channels); the full per-channel charge is accumulated separately in the
+`*_energy` maps. In timing mode every hit word counts as one hit.
 
 ## Raw format
 
