@@ -44,32 +44,34 @@ bool writeMap(const std::string& outdir, const std::string& plotdir,
     s += "set ylabel '" + ylabel + "'\n";
     s += "set cblabel 'hits'\n";
     s += "set palette defined (" + janusPaletteGnuplot() + ")\n";  // Janus inferno-like colormap
-    snprintf(rbuf, sizeof rbuf, "[0.5:%.1f]", map.nch() + 0.5);
+    // gnuplot "matrix" assigns cell (col j, row i) the 0-based center (j, i),
+    // so the full N-cell axis spans [-0.5 : N-0.5] (NOT [0.5:N+0.5])
+    snprintf(rbuf, sizeof rbuf, "[-0.5:%.1f]", map.nch() - 0.5);
     s += "set xrange " + std::string(rbuf) + "\n";
     if (yZeroAtBottom) {
         // row 0 of the .dat is plotted at the bottom: normal y axis (0 at the
         // bottom), 0-based tick labels on both axes (like the Janus image)
-        snprintf(rbuf, sizeof rbuf, "[0.5:%.1f]", map.nlinks() + 0.5);
+        snprintf(rbuf, sizeof rbuf, "[-0.5:%.1f]", map.nlinks() - 0.5);
         s += "set yrange " + std::string(rbuf) + "\n";
-        int step = 1;
-        while (map.nch() / step > 32 || map.nlinks() / step > 32) step *= 2;
-        std::string xt, yt;
-        for (int i = 1; i <= map.nch(); i += step) {
-            char b[32];
-            snprintf(b, sizeof b, "'%d' %d%s", i - 1, i, i + step > map.nch() ? "" : ", ");
-            xt += b;
-        }
-        for (int i = 1; i <= map.nlinks(); i += step) {
-            char b[32];
-            snprintf(b, sizeof b, "'%d' %d%s", i - 1, i, i + step > map.nlinks() ? "" : ", ");
-            yt += b;
-        }
-        s += "set xtics (" + xt + ")\n";
-        s += "set ytics (" + yt + ")\n";
     } else {
-        snprintf(rbuf, sizeof rbuf, "[%.1f:0.5]", map.nlinks() + 0.5);  // row 0 at the top
+        snprintf(rbuf, sizeof rbuf, "[%.1f:-0.5]", map.nlinks() - 0.5);  // row 0 at the top
         s += "set yrange " + std::string(rbuf) + "\n";
     }
+    int step = 1;
+    while (map.nch() / step > 32 || map.nlinks() / step > 32) step *= 2;
+    std::string xt, yt;
+    for (int i = 0; i < map.nch(); i += step) {
+        char b[32];
+        snprintf(b, sizeof b, "'%d' %d%s", i, i, i + step >= map.nch() ? "" : ", ");
+        xt += b;
+    }
+    for (int i = 0; i < map.nlinks(); i += step) {
+        char b[32];
+        snprintf(b, sizeof b, "'%d' %d%s", i, i, i + step >= map.nlinks() ? "" : ", ");
+        yt += b;
+    }
+    s += "set xtics (" + xt + ")\n";
+    s += "set ytics (" + yt + ")\n";
     s += "plot '" + dat + "' matrix with image notitle\n";
     return writeFile(plt, s);
 }

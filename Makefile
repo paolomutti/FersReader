@@ -39,6 +39,9 @@ test: all testdata
 	  awk -v n=$$n 'BEGIN{exit !(n==17)}' || { echo "FAIL: panel dat size"; exit 1; }
 	@test -f data/plot/hitmap_panel.plt || { echo "FAIL: no hitmap_panel.plt"; exit 1; }
 	@test -f data/plot/hitmap.plt || { echo "FAIL: no hitmap.plt"; exit 1; }
+	@grep -q "set xrange \[-0.5:15.5\]" data/plot/hitmap_panel.plt || { echo "FAIL: panel xrange not 0-based 16 cells"; exit 1; }
+	@grep -q "set yrange \[-0.5:15.5\]" data/plot/hitmap_panel.plt || { echo "FAIL: panel yrange not 0-based 16 cells"; exit 1; }
+	@grep -q "'15' 15" data/plot/hitmap_panel.plt || { echo "FAIL: panel tick 15 missing"; exit 1; }
 	@echo "--- spectroscopy-timing mode ---"
 	./$(BIN)/fersreader --input data/sample_spectro_timing.frd --no-gnuplot > /tmp/tspect.log
 	@grep -q "dqf 0x03 (spectroscopy-timing" /tmp/tspect.log || { echo "FAIL: no dqf 0x03 events"; exit 1; }
