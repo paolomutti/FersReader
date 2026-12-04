@@ -1,8 +1,10 @@
 #pragma once
 #include <string>
+#include <vector>
 #include "hitmap.h"
 #include "options.h"
 #include "raw_reader.h"
+#include "reconstruction.h"
 
 // Orchestration: read the raw files, decode the events, accumulate the hits
 // into the per-board and panel hit maps, print the statistics to stdout and
@@ -16,6 +18,10 @@ struct AnalysisResult {
     uint64_t dataEvents = 0;   // events that carried at least one hit
     uint64_t hits       = 0;   // total decoded hits
     uint64_t skippedByMode = 0;  // data events filtered out by --mode
+    std::vector<Cluster> clusters;  // position reconstruction (if enabled)
+    RecoStats recoStats;
+    double windowNsUsed = 0;
+    int minSizeUsed = 0, maxSizeUsed = 0;
 };
 
 // Run the full analysis described by opt. Returns false on fatal error.

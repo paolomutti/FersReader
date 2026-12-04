@@ -42,6 +42,27 @@ test: all testdata
 	@grep -q "set xrange \[-0.5:15.5\]" data/plot/hitmap_panel.plt || { echo "FAIL: panel xrange not 0-based 16 cells"; exit 1; }
 	@grep -q "set yrange \[-0.5:15.5\]" data/plot/hitmap_panel.plt || { echo "FAIL: panel yrange not 0-based 16 cells"; exit 1; }
 	@grep -q "'15' 15" data/plot/hitmap_panel.plt || { echo "FAIL: panel tick 15 missing"; exit 1; }
+	@echo "--- reconstruction ---"
+	@test -f data/clusters.dat || { echo "FAIL: no clusters.dat"; exit 1; }
+	@s=$$(awk 'NR>1{s+=$$5}END{print s+0}' data/clusters.dat); \
+	  echo "clusters.dat total nhits = $$s (expect 114 = all hits, min=1 max=64)"; \
+	  awk -v s=$$s 'BEGIN{exit !(s==114)}' || { echo "FAIL: cluster nhits sum"; exit 1; }
+	@n=$$(wc -l < data/hitmap_panel_virt.dat); \
+	  echo "virt map lines = $$n (expect 161 = 1 comment + 160 rows at 0.3 mm)"; \
+	  awk -v n=$$n 'BEGIN{exit !(n==161)}' || { echo "FAIL: virt map size"; exit 1; }
+	@c=$$(awk 'NR>1{n++}END{print n+0}' data/clusters.dat); \
+	  v=$$(awk 'NR>1{for(i=1;i<=NF;i++)s+=$$i}END{print s+0}' data/hitmap_panel_virt.dat); \
+	  echo "virt map total $$v vs clusters $$c (must be equal)"; \
+	  awk -v v=$$v -v c=$$c 'BEGIN{exit !(v==c && v>0)}' || { echo "FAIL: virt map total"; exit 1; }
+	./$(BIN)/fersreader --input data/sample_timing.frd --no-gnuplot --max-cluster-size 1 > /tmp/max1.log
+	@c=$$(awk 'NR>1{n++}END{print n+0}' data/clusters.dat); \
+	  echo "max-cluster-size 1: clusters = $$c (expect 114, one per hit)"; \
+	  awk -v c=$$c 'BEGIN{exit !(c==114)}' || { echo "FAIL: max-cluster-size split"; exit 1; }
+	./$(BIN)/fersreader --input data/sample_timing.frd --no-gnuplot --min-cluster-size 3 > /tmp/min3.log
+	@c=$$(awk 'NR>1{n++}END{print n+0}' data/clusters.dat); \
+	  d=$$(grep "discarded_small" /tmp/min3.log | awk '{print $$2}'); \
+	  echo "min-cluster-size 3: clusters = $$c, discarded = $$d"; \
+	  awk -v c=$$c -v d=$$d 'BEGIN{exit !(c>0 && c<114 && d>0)}' || { echo "FAIL: min-cluster-size"; exit 1; }
 	@echo "--- spectroscopy-timing mode ---"
 	./$(BIN)/fersreader --input data/sample_spectro_timing.frd --no-gnuplot > /tmp/tspect.log
 	@grep -q "dqf 0x03 (spectroscopy-timing" /tmp/tspect.log || { echo "FAIL: no dqf 0x03 events"; exit 1; }

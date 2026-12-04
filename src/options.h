@@ -14,6 +14,12 @@ struct Options {
     std::string plotdir = "data/plot";      // .plt scripts and .png plots
     bool   noGnuplot = false;               // do not run gnuplot, only write scripts
     int    dump = 0;                        // hex-dump the first N raw events
+    bool   reco = true;                     // position reconstruction (clusters + COG)
+    double clusterWindowNs = 100.0;         // max time gap inside one cluster
+    int    minClusterSize = 1;              // discard clusters smaller than this
+    int    maxClusterSize = 64;             // split clusters bigger than this
+    double pixelMm = 3.0;                   // SiPM pixel pitch, mm
+    double virtualMm = 0.3;                 // virtual pixel size of the reco map, mm
 };
 
 // Parse argv. Returns false on error (message printed).

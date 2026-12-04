@@ -24,6 +24,12 @@ void printUsage(const char* prog) {
         "  --plot-dir DIR      directory for .plt/.png plots (default data/plot)\n"
         "  --no-gnuplot        write the .plt scripts but do not run gnuplot\n"
         "  --dump N            hex-dump the first N raw events (debug the payload layout)\n"
+        "  --no-reco           skip position reconstruction\n"
+        "  --cluster-window NS max time gap inside one cluster, ns (default 100)\n"
+        "  --min-cluster-size N  discard clusters with fewer hits (default 1)\n"
+        "  --max-cluster-size N  split clusters with more hits into several (default 64)\n"
+        "  --pixel-mm MM       SiPM pixel pitch in mm (default 3.0)\n"
+        "  --virtual-mm MM     virtual pixel size of the reco map, mm (default 0.3)\n"
         "  --help              this help\n",
         prog, prog);
 }
@@ -80,6 +86,28 @@ bool parseOptions(int argc, char** argv, Options& o) {
             const char* v = next("--dump");
             if (!v) return false;
             o.dump = atoi(v);
+        } else if (a == "--no-reco") {
+            o.reco = false;
+        } else if (a == "--cluster-window") {
+            const char* v = next("--cluster-window");
+            if (!v) return false;
+            o.clusterWindowNs = atof(v);
+        } else if (a == "--min-cluster-size") {
+            const char* v = next("--min-cluster-size");
+            if (!v) return false;
+            o.minClusterSize = atoi(v);
+        } else if (a == "--max-cluster-size") {
+            const char* v = next("--max-cluster-size");
+            if (!v) return false;
+            o.maxClusterSize = atoi(v);
+        } else if (a == "--pixel-mm") {
+            const char* v = next("--pixel-mm");
+            if (!v) return false;
+            o.pixelMm = atof(v);
+        } else if (a == "--virtual-mm") {
+            const char* v = next("--virtual-mm");
+            if (!v) return false;
+            o.virtualMm = atof(v);
         } else {
             fprintf(stderr, "error: unknown option '%s'\n", a.c_str());
             printUsage(argv[0]);

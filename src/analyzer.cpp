@@ -3,6 +3,7 @@
 #include "fers_format.h"
 #include "gnuplot_out.h"
 #include "panel_map.h"
+#include "reconstruction.h"
 #include <cinttypes>
 #include <cstdio>
 #include <sys/stat.h>
@@ -42,6 +43,7 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
 
     RawFileReader reader;
     int dumped = 0;
+    std::vector<RecoHit> recoHits;
     bool ok = reader.readFiles(opt.inputs, [&](const RawEvent& ev) {
         if (dumped < opt.dump) { dumpEvent(ev); dumped++; }
         DecodedEvent dec;
@@ -51,13 +53,58 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
         }
         if (dec.hits.empty()) return;
         res.dataEvents++;
+        bool timing = (ev.dqf & 0x0F) == DTQ_TIMING;
         for (const Hit& h : dec.hits) {
             res.links.add(h.link, h.ch, 1);
             res.linksEn.add(h.link, h.ch, h.energy_hg);
             res.hits++;
+            if (opt.reco) {
+                RecoHit rh;
+                rh.link = h.link;
+                // absolute time = trigger timestamp (8 ns LSB) + ToA (0.5 ns LSB)
+                rh.t_ns = (double)dec.tstamp * CLK_PERIOD_5202_NS
+                        + (double)h.toa_lsb * TOA_LSB_NS;
+                // weight: ToT in timing mode, ADC amplitude otherwise
+                rh.w = timing ? (h.has_tot ? (double)h.tot_lsb : 1.0)
+                              : (h.has_energy ? (double)h.energy_hg : 1.0);
+                int px, py;
+                if (panelXY(HAMAMATSU_PANEL_MAP, h.link, h.ch, px, py)) {
+                    rh.px = px;
+                    rh.py = py;
+                    recoHits.push_back(rh);
+                }
+            }
         }
     }, &res.stats);
     if (!ok) return false;
+
+    std::vector<std::string> plts;
+
+    // position reconstruction: time sort -> clusters -> center of gravity
+    if (opt.reco && !recoHits.empty()) {
+        RecoOpts ro;
+        ro.windowNs  = opt.clusterWindowNs;
+        ro.minSize   = opt.minClusterSize;
+        ro.maxSize   = opt.maxClusterSize;
+        ro.pixelMm   = opt.pixelMm;
+        res.clusters = reconstruct(recoHits, ro, &res.recoStats);
+        res.windowNsUsed = ro.windowNs;
+        res.minSizeUsed = ro.minSize;
+        res.maxSizeUsed = ro.maxSize;
+        writeClustersDat(opt.outdir + "/clusters.dat", res.clusters);
+        HitMap recoMap = buildRecoMap(res.clusters, opt.pixelMm);
+        gp::writeMap(opt.outdir, opt.plotdir, "hitmap_panel_reco", recoMap,
+                     "Panel reco map (cluster COG, 16x16)", "hitmap_panel_reco.png",
+                     "panel x (pixel)", "panel y (pixel)",
+                     "# panel_y panel_x clusters", true);
+        plts.push_back(opt.plotdir + "/hitmap_panel_reco.plt");
+        HitMap virtMap = buildVirtualMap(res.clusters, opt.pixelMm, opt.virtualMm);
+        gp::writeMap(opt.outdir, opt.plotdir, "hitmap_panel_virt", virtMap,
+                     "Panel virtual map (cluster COG, virtual pixels)", "hitmap_panel_virt.png",
+                     "panel x (virtual pixel)", "panel y (virtual pixel)",
+                     "# panel_y panel_x clusters", true);
+        plts.push_back(opt.plotdir + "/hitmap_panel_virt.plt");
+    }
 
     // 2x2 panel hit map: 4 A5202 boards (links 0..3) -> 16x16 pixels
     std::string err;
@@ -68,7 +115,6 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
     }
 
     // gnuplot data + scripts
-    std::vector<std::string> plts;
     if (gp::writeMap(opt.outdir, opt.plotdir, "hitmap", res.links,
                      "Hit map per A5202 (link x channel)", "hitmap.png")) {
         plts.push_back(opt.plotdir + "/hitmap.plt");
@@ -132,4 +178,13 @@ void printStats(const AnalysisResult& res, AcqMode mode) {
     if (res.stats.events > 0 && res.dataEvents == 0)
         printf("warning: no data event decoded; check the dqf list above and the payload "
                "layout with --dump 5\n");
+    if (res.recoStats.accepted > 0 || res.recoStats.timeClusters > 0) {
+        printf("reconstruction (window %.0f ns, size %d..%d):\n", res.windowNsUsed,
+               res.minSizeUsed, res.maxSizeUsed);
+        printf("  time clusters   : %zu\n", res.recoStats.timeClusters);
+        printf("  spatial splits  : %zu\n", res.recoStats.spatialSplits);
+        printf("  split (too big) : %zu\n", res.recoStats.splitBig);
+        printf("  discarded_small : %zu\n", res.recoStats.discardedSmall);
+        printf("  accepted clusters: %zu (data/clusters.dat)\n", res.recoStats.accepted);
+    }
 }

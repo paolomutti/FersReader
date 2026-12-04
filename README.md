@@ -71,6 +71,26 @@ map counts only the channels in the trailing timing list (the real fired
 channels); the full per-channel charge is accumulated separately in the
 `*_energy` maps. In timing mode every hit word counts as one hit.
 
+## Position reconstruction
+
+With `--reco` (on by default) every hit gets an absolute time
+`t = tstamp*8 ns + ToA*0.5 ns` (the DT5215 starts all boards on the same
+clock, so this is one global time axis across links). Hits are sorted in
+time and grouped into clusters of consecutive hits with gap
+`--cluster-window` ns (default 100). Each time cluster is split into
+connected components of neighboring panel pixels (8-connectivity), so
+non-neighbor hit pixels end up in different clusters. Components with
+fewer than `--min-cluster-size` hits (default 1) are discarded; components
+with more than `--max-cluster-size` hits (default 64) are split into
+consecutive-in-time chunks. The center of gravity of each surviving cluster
+uses weight = ToT in timing mode, ADC amplitude (HG) in
+spectroscopy(-timing) mode. Outputs: `data/clusters.dat`
+(`t_ns x_mm y_mm weight nhits`), `data/hitmap_panel_reco.dat` (one count
+per cluster on the 16x16 panel) and `data/hitmap_panel_virt.dat` — the
+virtual-pixel map, one count per cluster at its COG, with virtual pixel
+size `--virtual-mm` mm (default 0.3, i.e. a 160x160 map at 3 mm pitch) —
+plus the gnuplot `.plt`/PNG for both.
+
 ## Raw format
 
 A raw file is the verbatim DT5215 data stream, little-endian 32-bit words, as
