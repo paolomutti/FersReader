@@ -5,6 +5,8 @@
 #include <vector>
 #include "hitmap.h"
 
+class ResponseMap;  // mle.h
+
 // One hit prepared for position reconstruction: absolute time
 // (descriptor tstamp * 8 ns + ToA * 0.5 ns), panel pixel and weight
 // (ToT in timing mode, ADC amplitude otherwise).
@@ -15,12 +17,15 @@ struct RecoHit {
     double w   = 0;        // weight (ToT LSB or ADC amplitude)
 };
 
-// One reconstructed cluster: center of gravity of its hits.
+// One reconstructed cluster: center of gravity of its hits, plus the
+// maximum-likelihood position when a simulated response map is used
+// (mle_x/mle_y = -1 when MLE is not available/applicable -> use the COG).
 struct Cluster {
     double t_ns  = 0;      // time of the first hit of the cluster
     double x_mm  = 0, y_mm = 0;  // center of gravity, mm (pixel centers)
     double w     = 0;      // sum of the hit weights
     int    nhits = 0;
+    double mle_x = -1, mle_y = -1;  // ML position (mm) from the response map
 };
 
 struct RecoOpts {
@@ -44,20 +49,24 @@ struct RecoStats {
 // pixels (8-connectivity); components smaller than minSize are discarded,
 // components bigger than maxSize are split into consecutive-in-time chunks
 // of at most maxSize hits. The COG of every surviving cluster is computed
-// with the hit weights. The boards share the same 8 ns clock started
-// together by the DT5215, so tstamp + ToA is one global time axis across
-// all links.
+// with the hit weights; if mle != nullptr, the maximum-likelihood position
+// from the simulated response map is computed as well (cluster.mle_x/y).
+// The boards share the same 8 ns clock started together by the DT5215, so
+// tstamp + ToA is one global time axis across all links.
 std::vector<Cluster> reconstruct(const std::vector<RecoHit>& hits,
-                                 const RecoOpts& opt, RecoStats* stats = nullptr);
+                                 const RecoOpts& opt, RecoStats* stats = nullptr,
+                                 const ResponseMap* mle = nullptr);
 
-// "t_ns x_mm y_mm weight nhits" table, gnuplot-readable.
+// "t_ns x_mm y_mm weight nhits mle_x_mm mle_y_mm" table, gnuplot-readable.
 bool writeClustersDat(const std::string& path, const std::vector<Cluster>& clusters);
 
-// 16x16 panel map with one count per accepted cluster at its COG pixel.
+// 16x16 panel map with one count per accepted cluster at its (MLE if
+// available, else COG) pixel.
 HitMap buildRecoMap(const std::vector<Cluster>& clusters, double pixelMm);
 
 // Oversampled virtual-pixel map: one count per accepted cluster in the
-// virtual pixel of size virt_mm containing its COG. The map dimension is
-// PANEL_DIM * round(pixel_mm / virt_mm) per side (e.g. 3.0/0.3 -> 160x160).
+// virtual pixel of size virt_mm containing its (MLE if available, else COG)
+// position. The map dimension is PANEL_DIM * round(pixel_mm / virt_mm) per
+// side (e.g. 3.0/0.3 -> 160x160).
 HitMap buildVirtualMap(const std::vector<Cluster>& clusters,
                        double pixelMm, double virtMm);

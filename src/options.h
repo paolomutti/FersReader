@@ -20,6 +20,8 @@ struct Options {
     int    maxClusterSize = 64;             // split clusters bigger than this
     double pixelMm = 3.0;                   // SiPM pixel pitch, mm
     double virtualMm = 0.3;                 // virtual pixel size of the reco map, mm
+    std::string method = "cog";             // position estimator: cog | mle
+    std::string responseFile;               // simulated response map for --method mle
 };
 
 // Parse argv. Returns false on error (message printed).

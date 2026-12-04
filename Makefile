@@ -24,6 +24,15 @@ $(BIN) $(OBJ):
 $(BIN)/make_test_data: tools/make_test_data.cpp | $(BIN)
 	$(CXX) $(CXXFLAGS) -o $@ $<
 
+# full-detector simulation tool (GS20 + neutron capture + SiPM + FERS A5202,
+# ported from paolomutti/SiPMSimulation, extended to the 2x2 panel); writes a
+# response map usable by --method mle --response
+$(BIN)/make_response_map: tools/make_response_map.cpp tools/sim_optics.cpp tools/sim_fers.cpp tools/sim_rng.cpp src/panel_map.cpp src/hitmap.cpp | $(BIN)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $^
+
+responsemap: $(BIN)/make_response_map
+	./$(BIN)/make_response_map --out data/response_map.dat
+
 testdata: $(BIN)/make_test_data
 	./$(BIN)/make_test_data
 
@@ -63,6 +72,20 @@ test: all testdata
 	  d=$$(grep "discarded_small" /tmp/min3.log | awk '{print $$2}'); \
 	  echo "min-cluster-size 3: clusters = $$c, discarded = $$d"; \
 	  awk -v c=$$c -v d=$$d 'BEGIN{exit !(c>0 && c<114 && d>0)}' || { echo "FAIL: min-cluster-size"; exit 1; }
+	@echo "--- MLE with simulated response map ---"
+	$(MAKE) --no-print-directory $(BIN)/make_response_map >/dev/null
+	./$(BIN)/make_response_map --out data/test_response_full.dat --nx 8 --ny 8 --nz 2 --photons 200 --seed 7 2>/dev/null
+	./$(BIN)/fersreader --input data/sample_timing.frd --no-gnuplot --method mle --response data/test_response_full.dat --pixel-mm 3.2125 > /tmp/mle.log
+	@grep -q "response map:" /tmp/mle.log || { echo "FAIL: no response map load"; exit 1; }
+	@n=$$(awk 'NR==2{print NF}' data/clusters.dat); \
+	  echo "clusters.dat fields = $$n (expect 7 with mle columns)"; \
+	  awk -v n=$$n 'BEGIN{exit !(n==7)}' || { echo "FAIL: clusters.dat columns"; exit 1; }
+	@awk 'NR>1 && ($$6<0 || $$6>51.5 || $$7<0 || $$7>51.5){bad++} END{exit !(bad==0)}' data/clusters.dat \
+	  || { echo "FAIL: mle position out of panel"; exit 1; }
+	@c=$$(awk 'NR>1{n++}END{print n+0}' data/clusters.dat); \
+	  v=$$(awk 'NR>1{for(i=1;i<=NF;i++)s+=$$i}END{print s+0}' data/hitmap_panel_virt.dat); \
+	  echo "mle virt total $$v vs clusters $$c (must be equal)"; \
+	  awk -v v=$$v -v c=$$c 'BEGIN{exit !(v==c && v>0)}' || { echo "FAIL: mle virt total"; exit 1; }
 	@echo "--- spectroscopy-timing mode ---"
 	./$(BIN)/fersreader --input data/sample_spectro_timing.frd --no-gnuplot > /tmp/tspect.log
 	@grep -q "dqf 0x03 (spectroscopy-timing" /tmp/tspect.log || { echo "FAIL: no dqf 0x03 events"; exit 1; }

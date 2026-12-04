@@ -71,6 +71,33 @@ map counts only the channels in the trailing timing list (the real fired
 channels); the full per-channel charge is accumulated separately in the
 `*_energy` maps. In timing mode every hit word counts as one hit.
 
+## Detector simulation tool (response map for MLE)
+
+`make responsemap` builds `bin/make_response_map` (sources in `tools/`:
+`make_response_map.cpp` + `sim_optics.*`, `sim_fers.*`, `sim_rng.*`, ported
+from [paolomutti/SiPMSimulation](https://github.com/paolomutti/SiPMSimulation)
+and extended to the full 2x2 panel: one GS20 scintillator over four 8x8
+Hamamatsu matrices with neutron-capture photon transport, SiPM and FERS
+A5202 response). It simulates the detector response and writes a response
+map file:
+
+```sh
+./bin/make_response_map --out data/response_map.dat --nx 96 --ny 96 --nz 8 --photons 1000
+```
+
+The file is then used by the reconstruction as an alternative to the COG:
+
+```sh
+./bin/fersreader --input run.frd --method mle --response data/response_map.dat --pixel-mm 3.2125
+```
+
+`--response` also accepts `gaussian[:SIGMA_MM]` (built-in Gaussian PSF, no
+file needed). `--method cog` (default) uses only the center of gravity.
+With MLE, `clusters.dat` has two extra columns (`mle_x_mm mle_y_mm`, -1 when
+no response node is sensitive) and the reco/virtual maps use the ML
+position. When using a full-panel map, set `--pixel-mm` to the map's panel
+extent / 16 (the tool prints the hint, e.g. 3.2125 mm for a 51.4 mm plane).
+
 ## Position reconstruction
 
 With `--reco` (on by default) every hit gets an absolute time

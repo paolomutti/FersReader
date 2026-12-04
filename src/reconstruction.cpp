@@ -1,4 +1,5 @@
 #include "reconstruction.h"
+#include "mle.h"
 #include "panel_map.h"
 #include <algorithm>
 #include <cmath>
@@ -7,7 +8,8 @@
 #include <queue>
 
 std::vector<Cluster> reconstruct(const std::vector<RecoHit>& hits,
-                                 const RecoOpts& opt, RecoStats* stats) {
+                                 const RecoOpts& opt, RecoStats* stats,
+                                 const ResponseMap* mle) {
     RecoStats local;
     RecoStats* st = stats ? stats : &local;
     std::vector<Cluster> out;
@@ -86,6 +88,20 @@ std::vector<Cluster> reconstruct(const std::vector<RecoHit>& hits,
                     cl.x_mm = cl.x_mm / cl.nhits * opt.pixelMm;
                     cl.y_mm = cl.y_mm / cl.nhits * opt.pixelMm;
                 }
+                if (mle) {  // maximum-likelihood position from the response map
+                    double wsum[256] = {};
+                    for (size_t m = b; m < e; m++) {
+                        double w = comp[m].w > 0 ? comp[m].w : 1.0;
+                        wsum[comp[m].py * PANEL_DIM + comp[m].px] += w;
+                    }
+                    std::vector<std::pair<int, double>> pixW;
+                    for (int p = 0; p < 256; p++)
+                        if (wsum[p] > 0) pixW.emplace_back(p, wsum[p]);
+                    double bestLogL = 0;
+                    auto pos = mle->estimate(pixW, bestLogL);
+                    cl.mle_x = pos.first;
+                    cl.mle_y = pos.second;
+                }
                 out.push_back(cl);
                 st->accepted++;
             }
@@ -98,9 +114,10 @@ std::vector<Cluster> reconstruct(const std::vector<RecoHit>& hits,
 bool writeClustersDat(const std::string& path, const std::vector<Cluster>& clusters) {
     FILE* f = fopen(path.c_str(), "w");
     if (!f) return false;
-    fprintf(f, "# t_ns x_mm y_mm weight nhits\n");
+    fprintf(f, "# t_ns x_mm y_mm weight nhits mle_x_mm mle_y_mm\n");
     for (const Cluster& c : clusters)
-        fprintf(f, "%.1f %.3f %.3f %.1f %d\n", c.t_ns, c.x_mm, c.y_mm, c.w, c.nhits);
+        fprintf(f, "%.1f %.3f %.3f %.1f %d %.3f %.3f\n",
+                c.t_ns, c.x_mm, c.y_mm, c.w, c.nhits, c.mle_x, c.mle_y);
     fclose(f);
     return true;
 }
@@ -108,8 +125,10 @@ bool writeClustersDat(const std::string& path, const std::vector<Cluster>& clust
 HitMap buildRecoMap(const std::vector<Cluster>& clusters, double pixelMm) {
     HitMap map(PANEL_DIM, PANEL_DIM);
     for (const Cluster& c : clusters) {
-        int px = (int)std::lround(c.x_mm / pixelMm - 0.5);
-        int py = (int)std::lround(c.y_mm / pixelMm - 0.5);
+        double x = c.mle_x >= 0 ? c.mle_x : c.x_mm;
+        double y = c.mle_y >= 0 ? c.mle_y : c.y_mm;
+        int px = (int)std::lround(x / pixelMm - 0.5);
+        int py = (int)std::lround(y / pixelMm - 0.5);
         if (px < 0) px = 0; if (px >= PANEL_DIM) px = PANEL_DIM - 1;
         if (py < 0) py = 0; if (py >= PANEL_DIM) py = PANEL_DIM - 1;
         map.add(py, px, 1);
@@ -124,8 +143,10 @@ HitMap buildVirtualMap(const std::vector<Cluster>& clusters,
     int dim = PANEL_DIM * os;
     HitMap map(dim, dim);
     for (const Cluster& c : clusters) {
-        int px = (int)std::floor(c.x_mm / virtMm);
-        int py = (int)std::floor(c.y_mm / virtMm);
+        double x = c.mle_x >= 0 ? c.mle_x : c.x_mm;
+        double y = c.mle_y >= 0 ? c.mle_y : c.y_mm;
+        int px = (int)std::floor(x / virtMm);
+        int py = (int)std::floor(y / virtMm);
         if (px < 0) px = 0; if (px >= dim) px = dim - 1;
         if (py < 0) py = 0; if (py >= dim) py = dim - 1;
         map.add(py, px, 1);

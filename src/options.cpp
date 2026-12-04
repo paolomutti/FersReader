@@ -30,6 +30,9 @@ void printUsage(const char* prog) {
         "  --max-cluster-size N  split clusters with more hits into several (default 64)\n"
         "  --pixel-mm MM       SiPM pixel pitch in mm (default 3.0)\n"
         "  --virtual-mm MM     virtual pixel size of the reco map, mm (default 0.3)\n"
+        "  --method M          position estimator: cog (default) | mle\n"
+        "  --response FILE     simulated detector response for --method mle\n"
+        "                      (response map file, or gaussian[:SIGMA_MM])\n"
         "  --help              this help\n",
         prog, prog);
 }
@@ -108,6 +111,18 @@ bool parseOptions(int argc, char** argv, Options& o) {
             const char* v = next("--virtual-mm");
             if (!v) return false;
             o.virtualMm = atof(v);
+        } else if (a == "--method") {
+            const char* v = next("--method");
+            if (!v) return false;
+            if (std::string(v) != "cog" && std::string(v) != "mle") {
+                fprintf(stderr, "error: unknown method '%s' (use cog or mle)\n", v);
+                return false;
+            }
+            o.method = v;
+        } else if (a == "--response") {
+            const char* v = next("--response");
+            if (!v) return false;
+            o.responseFile = v;
         } else {
             fprintf(stderr, "error: unknown option '%s'\n", a.c_str());
             printUsage(argv[0]);

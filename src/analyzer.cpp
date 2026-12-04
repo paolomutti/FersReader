@@ -2,6 +2,7 @@
 #include "event_decoder.h"
 #include "fers_format.h"
 #include "gnuplot_out.h"
+#include "mle.h"
 #include "panel_map.h"
 #include "reconstruction.h"
 #include <cinttypes>
@@ -80,14 +81,43 @@ bool runAnalysis(const Options& opt, AnalysisResult& res) {
 
     std::vector<std::string> plts;
 
-    // position reconstruction: time sort -> clusters -> center of gravity
+    // position reconstruction: time sort -> clusters -> COG (+MLE if requested)
     if (opt.reco && !recoHits.empty()) {
         RecoOpts ro;
         ro.windowNs  = opt.clusterWindowNs;
         ro.minSize   = opt.minClusterSize;
         ro.maxSize   = opt.maxClusterSize;
         ro.pixelMm   = opt.pixelMm;
-        res.clusters = reconstruct(recoHits, ro, &res.recoStats);
+        ResponseMap resp;
+        const ResponseMap* mle = nullptr;
+        if (opt.method == "mle") {
+            if (opt.responseFile.empty()) {
+                fprintf(stderr, "error: --method mle requires --response FILE\n");
+                return false;
+            }
+            std::string rerr;
+            bool ok;
+            if (opt.responseFile == "gaussian" ||
+                opt.responseFile.rfind("gaussian:", 0) == 0) {
+                double sigma = opt.pixelMm / 2;
+                if (opt.responseFile.size() > 9)
+                    sigma = atof(opt.responseFile.c_str() + 9);
+                ok = resp.makeGaussian(96, 96, sigma, opt.pixelMm);
+            } else {
+                ok = resp.load(opt.responseFile, HAMAMATSU_PANEL_MAP, -1,
+                               opt.pixelMm, rerr);
+            }
+            if (!ok) {
+                fprintf(stderr, "error: cannot load response map: %s\n",
+                        rerr.empty() ? "unknown format" : rerr.c_str());
+                return false;
+            }
+            mle = &resp;
+            printf("response map: %dx%d nodes over %.1f x %.1f mm (%s)\n",
+                   resp.nx(), resp.ny(), resp.spanX(), resp.spanY(),
+                   opt.responseFile.c_str());
+        }
+        res.clusters = reconstruct(recoHits, ro, &res.recoStats, mle);
         res.windowNsUsed = ro.windowNs;
         res.minSizeUsed = ro.minSize;
         res.maxSizeUsed = ro.maxSize;
